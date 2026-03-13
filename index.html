@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Averisys Analytics</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #0a0a0a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: Arial, sans-serif;
+    }
+
+    .player-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 960px;
+      aspect-ratio: 16 / 9;
+    }
+
+    /* Intro overlay — shown before playback begins */
+    #intro-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      cursor: pointer;
+      overflow: hidden;
+      background: #000;
+    }
+
+    /* Canvas that holds the captured first frame */
+    #intro-canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Play button centred on the intro overlay */
+    .play-btn {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 80px;
+      height: 80px;
+      background: rgba(255, 255, 255, 0.15);
+      border: 3px solid rgba(255, 255, 255, 0.8);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s;
+      pointer-events: none;
+    }
+
+    #intro-overlay:hover .play-btn {
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    .play-btn svg {
+      width: 32px;
+      height: 32px;
+      fill: rgba(255, 255, 255, 0.9);
+      margin-left: 5px; /* optical centre for triangle */
+    }
+
+    /* The actual video element */
+    #main-video {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #000;
+    }
+
+    /* End-of-video overlay with trial link */
+    #end-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+    }
+
+    #end-overlay.visible {
+      display: flex;
+    }
+
+    #end-overlay p {
+      color: #e0e0e0;
+      font-size: 1.2rem;
+      letter-spacing: 0.04em;
+    }
+
+    .trial-link {
+      display: inline-block;
+      padding: 14px 36px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 1.1rem;
+      font-weight: 700;
+      text-decoration: none;
+      border-radius: 6px;
+      letter-spacing: 0.05em;
+      transition: background 0.2s, transform 0.15s;
+    }
+
+    .trial-link:hover {
+      background: #1d4ed8;
+      transform: scale(1.04);
+    }
+
+    .trial-link-text {
+      color: #93c5fd;
+      font-size: 0.9rem;
+      opacity: 0.85;
+    }
+
+    /* Replay button below the trial link */
+    .replay-btn {
+      margin-top: 8px;
+      background: none;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      color: rgba(255, 255, 255, 0.7);
+      padding: 8px 24px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: border-color 0.2s, color 0.2s;
+    }
+
+    .replay-btn:hover {
+      border-color: rgba(255, 255, 255, 0.8);
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+  <div class="player-wrapper">
+
+    <!-- Intro overlay: shows first frame + play button -->
+    <div id="intro-overlay">
+      <canvas id="intro-canvas"></canvas>
+      <div class="play-btn">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="5,3 19,12 5,21" />
+        </svg>
+      </div>
+    </div>
+
+    <!-- Main video — no loop, no autoplay -->
+    <video id="main-video" preload="auto">
+      <source src="video.mp4" type="video/mp4" />
+      Your browser does not support the video tag.
+    </video>
+
+    <!-- End overlay: shown when video finishes -->
+    <div id="end-overlay">
+      <p>Ready to get started?</p>
+      <a
+        class="trial-link"
+        href="https://averisysanalytics.com/trial"
+        target="_blank"
+        rel="noopener noreferrer"
+      >Start Your Free Trial</a>
+      <span class="trial-link-text">https://averisysanalytics.com/trial</span>
+      <button class="replay-btn" id="replay-btn">&#9654; Replay</button>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      const video       = document.getElementById('main-video');
+      const introOverlay = document.getElementById('intro-overlay');
+      const introCanvas  = document.getElementById('intro-canvas');
+      const endOverlay   = document.getElementById('end-overlay');
+      const replayBtn    = document.getElementById('replay-btn');
+
+      /* ── 1. Capture first frame into the intro canvas ── */
+      function captureFirstFrame() {
+        // Seek to 0 to make sure we get the very first frame
+        video.currentTime = 0;
+      }
+
+      function drawFrameToCanvas() {
+        const ctx = introCanvas.getContext('2d');
+        introCanvas.width  = video.videoWidth  || 960;
+        introCanvas.height = video.videoHeight || 540;
+        ctx.drawImage(video, 0, 0, introCanvas.width, introCanvas.height);
+      }
+
+      // When video metadata is ready, seek to frame 0 and draw it
+      video.addEventListener('loadedmetadata', captureFirstFrame);
+
+      // 'seeked' fires after currentTime is set; draw the frame then
+      video.addEventListener('seeked', function onFirstSeek() {
+        drawFrameToCanvas();
+        video.removeEventListener('seeked', onFirstSeek);
+      });
+
+      /* ── 2. Play video when intro overlay is clicked ── */
+      introOverlay.addEventListener('click', function () {
+        introOverlay.style.display = 'none';
+        video.currentTime = 0;
+        video.play();
+      });
+
+      /* ── 3. Stop at last frame and show end overlay ── */
+      video.addEventListener('ended', function () {
+        // The video has stopped naturally (no loop attribute).
+        // Show the end overlay with the trial link.
+        endOverlay.classList.add('visible');
+      });
+
+      /* ── 4. Replay button ── */
+      replayBtn.addEventListener('click', function () {
+        endOverlay.classList.remove('visible');
+        video.currentTime = 0;
+        video.play();
+      });
+    })();
+  </script>
+</body>
+</html>
